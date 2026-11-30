@@ -1,4 +1,6 @@
+
 name: Compiler le mod
+
 on:
   push:
   workflow_dispatch:
@@ -6,21 +8,46 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v4
-      - run: unzip *.zip -d projet
-      - uses: actions/setup-java@v4
+      - name: Récupérer le projet
+        uses: actions/checkout@v4
+
+      - name: Préparer les fichiers
+        shell: bash
+        run: |
+          if [ -f "build.gradle" ]; then
+            echo "PROJECT_DIR=." >> "$GITHUB_ENV"
+          else
+            ZIP=$(find . -maxdepth 1 -type f -name '*.zip' | head -n 1)
+            if [ -z "$ZIP" ]; then
+              echo "ERREUR : aucun build.gradle ni fichier ZIP trouvé."
+              exit 1
+            fi
+            mkdir -p projet
+            unzip -o "$ZIP" -d projet
+            echo "PROJECT_DIR=projet" >> "$GITHUB_ENV"
+          fi
+
+      - name: Installer Java 25
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 25
-      - uses: gradle/actions/setup-gradle@v4
+          java-version: '25'
+
+      - name: Installer Gradle
+        uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: 9.6.0
-      - run: gradle build --no-daemon
-        working-directory: projet
-      - uses: actions/upload-artifact@v4
+          gradle-version: '9.6.0'
+
+      - name: Compiler le mod
+        run: gradle -p "$PROJECT_DIR" build --no-daemon --stacktrace
+
+      - name: Récupérer le fichier JAR
+        uses: actions/upload-artifact@v4
         with:
           name: livres_speciaux-jar
           path: |
-            projet/build/libs/*.jar
-            !projet/build/libs/*-sources.jar
+            ${{ env.PROJECT_DIR }}/build/libs/*.jar
+            !${{ env.PROJECT_DIR }}/build/libs/*-sources.jar
+
